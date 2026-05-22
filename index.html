@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Virtual Multimeter Simulator</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&family=Roboto+Mono:wght@400;700&display=swap');
+
+        :root {
+            --industrial-dark: #1a1a1a;
+            --multimeter-yellow: #f1c40f;
+            --lcd-bg: #9eb8ad;
+            --danger-red: #e74c3c;
+            --success-green: #2ecc71;
+        }
+
+        body {
+            background-color: #0f0f0f;
+            color: #e0e0e0;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+        }
+
+        /* Mobile Container */
+        .app-container {
+            max-width: 414px;
+            height: 100vh;
+            margin: 0 auto;
+            background-color: var(--industrial-dark);
+            position: relative;
+            box-shadow: 0 0 30px rgba(0,0,0,1);
+            display: flex;
+            flex-direction: column;
+            border-left: 1px solid #333;
+            border-right: 1px solid #333;
+        }
+
+        /* Screen Shake Animation */
+        @keyframes shake {
+            0% { transform: translate(1px, 1px) rotate(0deg); }
+            10% { transform: translate(-1px, -2px) rotate(-1deg); }
+            20% { transform: translate(-3px, 0px) rotate(1deg); }
+            30% { transform: translate(3px, 2px) rotate(0deg); }
+            40% { transform: translate(1px, -1px) rotate(1deg); }
+            50% { transform: translate(-1px, 2px) rotate(-1deg); }
+            60% { transform: translate(-3px, 1px) rotate(0deg); }
+            70% { transform: translate(3px, 1px) rotate(-1deg); }
+            80% { transform: translate(-1px, -1px) rotate(1deg); }
+            90% { transform: translate(1px, 2px) rotate(0deg); }
+            100% { transform: translate(1px, -2px) rotate(-1deg); }
+        }
+
+        .shake-effect {
+            animation: shake 0.5s;
+            background-color: rgba(231, 76, 60, 0.3) !important;
+        }
+
+        /* LCD Display Style */
+        .lcd-screen {
+            background-color: var(--lcd-bg);
+            font-family: 'Orbitron', sans-serif;
+            color: #2c3e50;
+            text-shadow: 1px 1px 1px rgba(0,0,0,0.1);
+            box-shadow: inset 0 0 10px rgba(0,0,0,0.5);
+            border: 4px solid #333;
+        }
+
+        /* Component SVG Styles */
+        .tp-node {
+            cursor: pointer;
+            transition: all 0.3s;
+            fill: #7f8c8d;
+        }
+        .tp-node:active { transform: scale(1.5); }
+        .tp-active-red { fill: #e74c3c !important; stroke: white; stroke-width: 2; }
+        .tp-active-black { fill: #2c3e50 !important; stroke: white; stroke-width: 2; }
+
+        #motor-fan {
+            transform-origin: center;
+            transition: transform 0.1s linear;
+        }
+
+        .spinning {
+            animation: spin 0.5s linear infinite;
+        }
+
+        @keyframes spin {
+            from { transform: rotate(0deg); }
+            to { transform: rotate(360deg); }
+        }
+
+        /* Utility */
+        .btn-industrial {
+            background: linear-gradient(145deg, #333, #222);
+            border: 1px solid #444;
+            box-shadow: 4px 4px 8px #111, -1px -1px 2px #444;
+        }
+        .btn-industrial:active {
+            box-shadow: inset 2px 2px 5px #111;
+            transform: translateY(1px);
+        }
+        
+        .probe-btn-red.active { background-color: #e74c3c; color: white; }
+        .probe-btn-black.active { background-color: #2c3e50; color: white; }
+    </style>
+</head>
+<body>
+
+<div class="app-container" id="mainApp">
+    <header class="p-4 bg-black border-b border-yellow-600">
+        <h1 class="text-yellow-500 font-bold text-sm tracking-widest uppercase">Mechatronics Sim V1.0</h1>
+        <p class="text-[10px] text-gray-400">Task: Diagnose the motor failure</p>
+    </header>
+
+    <div class="flex-grow flex flex-col items-center justify-center p-4">
+        <svg viewBox="0 0 400 300" class="w-full h-auto bg-gray-900 rounded-lg border border-gray-700 shadow-inner">
+            <path d="M 50 200 L 50 100 L 100 100 M 150 100 L 250 100 M 300 100 L 350 100 L 350 200 L 50 200" 
+                  fill="none" stroke="#555" stroke-width="4"/>
+            
+            <rect x="30" y="140" width="40" height="60" fill="#333" />
+            <text x="35" y="175" fill="white" font-size="10">12V</text>
+            
+            <g id="fuse-comp">
+                <rect x="100" y="90" width="50" height="20" fill="#d35400" />
+                <line x1="105" y1="100" x2="145" y2="100" stroke="#f1c40f" stroke-width="2" stroke-dasharray="5,2" />
+                <text x="110" y="85" fill="#aaa" font-size="10">FUSE</text>
+            </g>
+
+            <g id="switch-comp" onclick="toggleSwitch()" class="cursor-pointer">
+                <line id="switch-lever" x1="250" y1="100" x2="290" y2="80" stroke="#f1c40f" stroke-width="4" />
+                <text x="255" y="70" fill="#aaa" font-size="10">SW (OFF)</text>
+            </g>
+
+            <g transform="translate(325, 150)">
+                <circle r="25" fill="#2c3e50" stroke="#95a5a6" stroke-width="2" />
+                <g id="motor-fan">
+                    <path d="M -20 0 L 20 0 M 0 -20 L 0 20" stroke="white" stroke-width="3" />
+                </g>
+                <text x="-18" y="40" fill="#aaa" font-size="10">DC MOTOR</text>
+            </g>
+
+            <circle cx="50" cy="100" r="8" class="tp-node" onclick="setNode(1)" id="tp1" />
+            <text x="45" y="90" fill="white" font-size="8">TP1</text>
+            <circle cx="100" cy="100" r="8" class="tp-node" onclick="setNode(2)" id="tp2" />
+            <text x="95" y="90" fill="white" font-size="8">TP2</text>
+            <circle cx="150" cy="100" r="8" class="tp-node" onclick="setNode(3)" id="tp3" />
+            <text x="145" y="90" fill="white" font-size="8">TP3</text>
+            <circle cx="250" cy="100" r="8" class="tp-node" onclick="setNode(4)" id="tp4" />
+            <text x="245" y="90" fill="white" font-size="8">TP4</text>
+            <circle cx="50" cy="200" r="8" class="tp-node" onclick="setNode(5)" id="tp5" />
+            <text x="45" y="220" fill="white" font-size="8">TP5</text>
+        </svg>
+    </div>
+
+    <div class="bg-gray-800 p-4 rounded-t-3xl border-t-4 border-yellow-500 shadow-2xl">
+        <div class="lcd-screen h-20 rounded-lg mb-4 flex items-center justify-between px-4">
+            <span id="lcd-mode" class="text-xs font-bold self-start mt-2">DC V</span>
+            <span id="lcd-value" class="text-4xl font-bold">0.00</span>
+            <span id="lcd-unit" class="text-xl self-end mb-2">V</span>
+        </div>
+
+        <div class="grid grid-cols-2 gap-4 mb-4">
+            <div class="flex flex-col gap-2">
+                <p class="text-[10px] text-gray-400 font-bold uppercase">Select Probe</p>
+                <div class="flex gap-2">
+                    <button onclick="selectProbe('red')" id="btn-red" class="probe-btn-red flex-1 py-2 rounded-lg border-2 border-red-700 bg-red-900/30 text-xs font-bold transition-all">RED (+)</button>
+                    <button onclick="selectProbe('black')" id="btn-black" class="probe-btn-black flex-1 py-2 rounded-lg border-2 border-gray-600 bg-gray-900 text-xs font-bold transition-all">BLK (-)</button>
+                </div>
+            </div>
+            <div class="flex flex-col gap-2">
+                <p class="text-[10px] text-gray-400 font-bold uppercase">Function</p>
+                <div class="flex gap-2">
+                    <button onclick="setMode('V')" id="mode-v" class="flex-1 py-2 rounded-lg btn-industrial text-yellow-500 font-bold active-mode">V</button>
+                    <button onclick="setMode('Ω')" id="mode-ohm" class="flex-1 py-2 rounded-lg btn-industrial text-yellow-500 font-bold">Ω</button>
+                </div>
+            </div>
+        </div>
+
+        <button onclick="openRepairModal()" class="w-full py-3 bg-yellow-600 hover:bg-yellow-500 text-black font-black rounded-xl shadow-lg transition-transform active:scale-95 uppercase tracking-tighter">
+            Diagnosis & Repair
+        </button>
+    </div>
+
+    <div id="repairModal" class="fixed inset-0 bg-black/80 hidden items-center justify-center p-6 z-50">
+        <div class="bg-gray-900 border-2 border-yellow-500 p-6 rounded-2xl w-full max-w-xs">
+            <h2 class="text-xl font-bold mb-4 text-yellow-500">Select Part to Replace</h2>
+            <div class="flex flex-col gap-3">
+                <button onclick="checkRepair('battery')" class="p-3 bg-gray-800 rounded-lg hover:bg-gray-700">12V Battery</button>
+                <button onclick="checkRepair('fuse')" class="p-3 bg-gray-800 rounded-lg hover:bg-gray-700">Protection Fuse</button>
+                <button onclick="checkRepair('switch')" class="p-3 bg-gray-800 rounded-lg hover:bg-gray-700">Power Switch</button>
+                <button onclick="checkRepair('motor')" class="p-3 bg-gray-800 rounded-lg hover:bg-gray-700">DC Motor</button>
+            </div>
+            <button onclick="closeRepairModal()" class="mt-6 text-gray-400 text-sm underline w-full text-center">Cancel</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    // State Management
+    let currentMode = 'V'; // V or Ω
+    let activeProbe = null; // 'red' or 'black'
+    let redNode = null;
+    let blackNode = null;
+    let isSwitchOn = false;
+    let isRepaired = false;
+
+    // Simulation Config
+    // Logic: Fuse between node 2 and 3 is BLOWN (Infinite Resistance)
+    const NODES = {
+        1: { name: 'Batt+', voltage: 12 },
+        2: { name: 'Fuse In', voltage: 12 },
+        3: { name: 'Fuse Out', voltage: 0 }, // Broken fuse means 0V after it
+        4: { name: 'Switch In', voltage: 0 },
+        5: { name: 'Batt-', voltage: 0 }
+    };
+
+    function selectProbe(color) {
+        activeProbe = color;
+        document.getElementById('btn-red').classList.toggle('active', color === 'red');
+        document.getElementById('btn-black').classList.toggle('active', color === 'black');
+    }
+
+    function setNode(nodeId) {
+        if (!activeProbe) {
+            alert("Pilih Probe (Red/Black) terlebih dahulu!");
+            return;
+        }
+
+        if (activeProbe === 'red') {
+            if (redNode) document.getElementById(`tp${redNode}`).classList.remove('tp-active-red');
+            redNode = nodeId;
+            document.getElementById(`tp${nodeId}`).classList.add('tp-active-red');
+        } else {
+            if (blackNode) document.getElementById(`tp${blackNode}`).classList.remove('tp-active-black');
+            blackNode = nodeId;
+            document.getElementById(`tp${nodeId}`).classList.add('tp-active-black');
+        }
+
+        calculateReading();
+    }
+
+    function setMode(mode) {
+        currentMode = mode;
+        document.getElementById('lcd-mode').innerText = mode === 'V' ? 'DC V' : 'RES';
+        document.getElementById('lcd-unit').innerText = mode === 'V' ? 'V' : 'Ω';
+        calculateReading();
+    }
+
+    function toggleSwitch() {
+        if (isRepaired) {
+            isSwitchOn = !isSwitchOn;
+            const lever = document.getElementById('switch-lever');
+            const label = document.querySelector('#switch-comp text');
+            if (isSwitchOn) {
+                lever.setAttribute('x2', '290');
+                lever.setAttribute('y2', '100');
+                label.textContent = "SW (ON)";
+                document.getElementById('motor-fan').classList.add('spinning');
+            } else {
+                lever.setAttribute('x2', '290');
+                lever.setAttribute('y2', '80');
+                label.textContent = "SW (OFF)";
+                document.getElementById('motor-fan').classList.remove('spinning');
+            }
+        } else {
+            // Skenario awal: Saklar bisa diklik tapi motor tak berputar karena fuse putus
+            isSwitchOn = !isSwitchOn;
+            const lever = document.getElementById('switch-lever');
+            lever.setAttribute('y2', isSwitchOn ? '100' : '80');
+            document.querySelector('#switch-comp text').textContent = isSwitchOn ? "SW (ON)" : "SW (OFF)";
+        }
+        calculateReading();
+    }
+
+    function calculateReading() {
+        const lcd = document.getElementById('lcd-value');
+        if (!redNode || !blackNode) {
+            lcd.innerText = "0.00";
+            return;
+        }
+
+        // Logic for Voltage
+        if (currentMode === 'V') {
+            let v1 = NODES[redNode].voltage;
+            let v2 = NODES[blackNode].voltage;
+            
+            // Special logic: If switch is ON and fuse is broken
+            // node 3 & 4 still 0V because no current flows
+            let reading = Math.abs(v1 - v2);
+            lcd.innerText = reading.toFixed(2);
+        } 
+        // Logic for Resistance
+        else {
+            // DANGER CHECK: Measuring Ohm while circuit has power (Switch ON)
+            if (isSwitchOn) {
+                triggerDamage();
+                return;
+            }
+
+            // Resistance Logic
+            if ((redNode === 2 && blackNode === 3) || (redNode === 3 && blackNode === 2)) {
+                lcd.innerText = isRepaired ? "0.02" : "O.L";
+            } else if (redNode === blackNode) {
+                lcd.innerText = "0.00";
+            } else {
+                lcd.innerText = "1.20"; // Generic value
+            }
+        }
+    }
+
+    function triggerDamage() {
+        const app = document.getElementById('mainApp');
+        const lcd = document.getElementById('lcd-value');
+        app.classList.add('shake-effect');
+        lcd.innerText = "ERR";
+        lcd.style.color = "red";
+        
+        setTimeout(() => {
+            app.classList.remove('shake-effect');
+            lcd.style.color = "";
+            alert("KONSLET! Jangan mengukur hambatan (Ω) pada rangkaian bertegangan.");
+            resetProbes();
+        }, 500);
+    }
+
+    function resetProbes() {
+        if (redNode) document.getElementById(`tp${redNode}`).classList.remove('tp-active-red');
+        if (blackNode) document.getElementById(`tp${blackNode}`).classList.remove('tp-active-black');
+        redNode = null;
+        blackNode = null;
+        document.getElementById('lcd-value').innerText = "0.00";
+    }
+
+    // Modal Logic
+    function openRepairModal() {
+        document.getElementById('repairModal').style.display = 'flex';
+    }
+
+    function closeRepairModal() {
+        document.getElementById('repairModal').style.display = 'none';
+    }
+
+    function checkRepair(part) {
+        if (part === 'fuse') {
+            isRepaired = true;
+            NODES[3].voltage = 12; // Power can now flow to node 3
+            NODES[4].voltage = 12; // and node 4
+            alert("SUCCESS! Sekring diganti. Sirkuit sekarang normal.");
+            document.getElementById('fuse-comp').querySelector('line').style.strokeDasharray = "none";
+            document.getElementById('fuse-comp').querySelector('line').style.stroke = "#2ecc71";
+            if (isSwitchOn) document.getElementById('motor-fan').classList.add('spinning');
+        } else {
+            alert("Diagnosis Salah! Komponen ini dalam kondisi baik.");
+        }
+        closeRepairModal();
+        calculateReading();
+    }
+</script>
+
+</body>
+</html>
